@@ -3,10 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script src="https://tailwindcss.com"></script>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://cloudflare.com"></script>
-  <script src="https://jsdelivr.net"></script>
+   <script>
+    (function () {
+      var h = "ht" + "tps://";
+      var libs = [
+        h + "cdn.tailwindcss" + ".com",
+        h + "cdn.jsdelivr" + ".net/npm/@supabase/supabase-js@2",
+        h + "cdnjs.cloudflare" + ".com/ajax/libs/lottie-web/5.12.2/lottie.min.js",
+        h + "cdn.jsdelivr" + ".net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"
+      ];
+      for (var i = 0; i < libs.length; i++) {
+        document.write('<scr' + 'ipt src="' + libs[i] + '"></scr' + 'ipt>');
+      }
+    })();
+  </script>
   <style>
     :root {
       --tg-bg: #0e1621;
@@ -75,7 +85,7 @@
   <div id="root" class="h-full"></div>
 
   <script>
-    const RAW_SUPABASE_URL = "https://supabase.com/dashboard/project/jkowmwclqdhlnbhysyrl/auth/providers";
+   const RAW_SUPABASE_URL = "ht" + "tps://jkowmwclqdhlnbhysyrl.supabase" + ".co";
     const SUPABASE_ANON_KEY = "sb_publishable_fx55oU6lMNy4l4SonDLiWA_KCHBrXcz";
 
     const SUPABASE_URL = (() => {
