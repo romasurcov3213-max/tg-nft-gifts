@@ -1,782 +1,950 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbita</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie_light.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-<script>
-tailwind.config = { theme: { extend: { colors: {
-  bg:'#110f19', panel:'#1b1827', active:'#3d3068', accent:'#9a7cf5', ink:'#f3f1fa', muted:'#918ba8', gold:'#ffc857', line:'rgba(255,255,255,0.08)'
-} } } };
-</script>
-<style type="text/tailwindcss">
-  html, body { @apply h-full bg-bg text-ink; font-family: ui-rounded, system-ui, sans-serif; }
-  * { scrollbar-width: thin; scrollbar-color: #3a3452 transparent; }
-  @layer components {
-    .field { @apply w-full rounded-2xl bg-bg border border-line px-4 py-2 text-sm outline-none focus:border-accent; }
-    .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-2 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-40; }
-    .btn2 { @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-line px-4 py-2 text-sm hover:bg-white/5 disabled:opacity-40; }
-    .card { @apply rounded-3xl border border-line bg-panel p-4; }
-    .chip { @apply rounded-full border border-line px-3 py-1 text-sm; }
-    .chip.on { @apply border-accent bg-active; }
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <script src="https://tailwindcss.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://cloudflare.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root {
+      --tg-bg: #0e1621;
+      --tg-panel: #17212b;
+      --tg-active: #2b5278;
+      --tg-line: rgba(255, 255, 255, 0.08);
+    }
+    * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+    body {
+      background: var(--tg-bg);
+      color: #f5f5f5;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tg-panel { background: var(--tg-panel); }
+    .tg-border { border-color: var(--tg-line); }
+    .tg-btn {
+      background: linear-gradient(180deg, #356796 0%, #2b5278 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .tg-btn:hover { filter: brightness(1.08); }
+    .pattern-layer {
+      background-image:
+        radial-gradient(rgba(255, 255, 255, 0.28) 1.3px, transparent 1.3px),
+        radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+    .gift-ribbon {
+      position: absolute;
+      top: 10px;
+      right: -28px;
+      width: 96px;
+      transform: rotate(45deg);
+      background: rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(6px);
+      text-align: center;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 0;
+      color: #fff;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .gift-glow {
+      position: absolute;
+      inset: 14%;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 68%);
+      filter: blur(8px);
+      pointer-events: none;
+    }
+    .tg-modal-card {
+      background: rgba(23, 33, 43, 0.96);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      animation: tgPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes tgPop {
+      from { opacity: 0; transform: scale(0.94) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+  </style>
 </head>
-<body>
-<div id="app" class="h-full"></div>
-<div id="modal"></div>
-<div id="reel"></div>
-<div id="toast" class="hidden fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-active px-4 py-2 text-sm shadow-xl"></div>
+<body class="h-screen overflow-hidden">
+  <div id="root" class="h-full"></div>
 
-<script>
-const SUPABASE_URL = 'https://jkowmwclqdhlnbhysyrl.supabase.co/rest/v1/';
-const SUPABASE_ANON_KEY = 'sb_publishable_fx55oU6lMNy4l4SonDLiWA_KCHBrXcz';
+  <script>
+    const RAW_SUPABASE_URL = "https://supabase.com/dashboard/project/jkowmwclqdhlnbhysyrl/auth/providers";
+    const SUPABASE_ANON_KEY = "sb_publishable_fx55oU6lMNy4l4SonDLiWA_KCHBrXcz";
 
-/* ───────── Состояние и утилиты ───────── */
-const configured = !SUPABASE_URL.includes('YOUR-PROJECT');
-const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-const $ = (q) => document.querySelector(q);
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const col = (c, fallback) => /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
-const val = (id) => document.getElementById(id)?.value ?? '';
-const EMOJI = ['👍','❤️','🔥','🎉','😁'];
+    const SUPABASE_URL = (() => {
+      try { return new URL(RAW_SUPABASE_URL.trim()).origin; }
+      catch { return RAW_SUPABASE_URL.trim().replace(/\/+$/, ""); }
+    })();
 
-const fresh = () => ({
-  uid:null, ready:false, signup:false,
-  profiles:[], usernames:[], templates:[], channels:[], messages:[], trades:[], drops:[], gifts:[],
-  tab:'chats', chat:null, profileId:null, open:false, query:'', busy:false,
-  card:null, editing:false, picking:false, newChannel:false, trade:null,
-  craft:[], craftTemplate:'', adminTab:'Stars', adminTemplate:''
-});
-let S = fresh();
-let live = null, loadSeq = 0, loadTimer = 0, toastTimer = 0, lastMessageKey = '';
-let registry = [], anims = [];
-const seen = new Set();
-const remoteCache = new Map();
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const me = () => S.profiles.find((p) => p.id === S.uid);
-const prof = (id) => S.profiles.find((p) => p.id === id);
-const giftById = (id) => S.gifts.find((g) => g.id === id);
-const giftsOf = (id) => S.gifts.filter((g) => g.owner_id === id).sort((a,b) => Number(b.is_pinned) - Number(a.is_pinned) || b.created_at.localeCompare(a.created_at));
-const tpl = (id) => S.templates.find((t) => t.id === id);
-const giftName = (g) => g.name || tpl(g.template_id)?.name || 'Подарок';
-const namePrice = (h) => h.length <= 3 ? 12000 : h.length === 4 ? 8000 : h.length === 5 ? 5000 : 1500;
+    const state = {
+      user: null,
+      profile: null,
+      profiles: [],
+      channels: [],
+      messages: [],
+      templates: [],
+      gifts: [],
+      usernames: [],
+      trades: [],
+      drops: [],
+      tab: "chats",
+      search: "",
+      activeChannelId: null,
+      selectedGift: null,
+      craftBurnIds: [],
+      craftTargetId: "",
+      tradePeerId: null,
+      adminOpen: false,
+      adminTargetId: "",
+      toast: "",
+    };
 
-function toast(text) {
-  const el = $('#toast');
-  el.textContent = text;
-  el.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
-}
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
 
-/* ───────── Звук и конфетти ───────── */
-let audio = null;
-function tone(freq, delay = 0, duration = 0.5, volume = 0.07) {
-  audio ??= new AudioContext();
-  audio.resume();
-  const at = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(volume, at + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(at);
-  osc.stop(at + duration);
-}
-function celebrate(colors) {
-  [523,659,784,1047].forEach((f,i) => tone(f, i * 0.11, 0.8));
-  confetti({ particleCount:160, spread:90, origin:{y:0.65}, zIndex:100, ...(colors ? {colors} : {}) });
-}
-
-/* ───────── Графика и Lottie ───────── */
-const gradient = (c) => `radial-gradient(circle at 50% 35%, ${col(c?.[0],'#4a4363')}, ${col(c?.[1],'#1d1a2b')} 75%)`;
-function patternImage(g) {
-  if (g.pattern_url) return `url("${encodeURI(g.pattern_url)}")`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><text x="22" y="28" font-size="17" text-anchor="middle" fill="white">${esc(g.pattern_glyph || '·')}</text></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
-const backdrop = (g) => `<div class="absolute inset-0" style="background:${gradient(g.backdrop_colors)}"></div>` +
-  (g.is_upgraded ? `<div class="absolute inset-0 opacity-15" style="${esc(`background-image:${patternImage(g)};background-size:44px`)}"></div>` : '');
-
-function shapeSvg(shape, color, size) {
-  const fill = col(color, '#b9b2d6');
-  const path = shape === 'orb' ? '<circle cx="12" cy="12" r="9"/>'
-    : shape === 'ring' ? `<circle cx="12" cy="12" r="8" fill="none" stroke="${fill}" stroke-width="4"/>`
-    : shape === 'cube' ? '<rect x="4" y="4" width="16" height="16" rx="4"/>'
-    : shape === 'gem' ? '<path d="M12 2l9 5v10l-9 5-9-5V7z"/>'
-    : '<path d="M12 2l3 6.6 7 .8-5.2 4.8 1.4 7.1L12 17.7 5.8 21.3l1.4-7.1L2 9.4l7-.8z"/>';
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" class="inline-block shrink-0">${path}</svg>`;
-}
-
-const rgb = (hex, mix = 0) => {
-  const n = parseInt(hex.slice(1), 16);
-  return [...[(n>>16)&255, (n>>8)&255, n&255].map((v) => (mix >= 0 ? v + (255-v)*mix : v*(1+mix)) / 255), 1];
-};
-const fixed = (k) => ({ a:0, k });
-const frames = (values) => ({ a:1, k: values.map((s,i) => ({
-  t: i*120/(values.length-1), s,
-  ...(i < values.length-1 ? { i:{x:[0.6],y:[1]}, o:{x:[0.4],y:[0]} } : {})
-})) });
-function geometry(shape, size) {
-  const p = fixed([0,0]);
-  if (shape === 'orb' || shape === 'ring') return { ty:'el', p, s:fixed([size*2,size*2]) };
-  if (shape === 'cube') return { ty:'rc', p, s:fixed([size*1.7,size*1.7]), r:fixed(size*0.3) };
-  const base = { ty:'sr', p, r:fixed(0), or:fixed(size*1.15), os:fixed(8) };
-  return shape === 'gem' ? { ...base, sy:2, pt:fixed(6) } : { ...base, sy:1, pt:fixed(5), ir:fixed(size*0.55), is:fixed(8) };
-}
-function layer(ind, geo, paint, ks) {
-  return { ddd:0, ind, ty:4, nm:'l'+ind, sr:1, ip:0, op:120, st:0, bm:0,
-    ks:{ o:fixed(100), r:fixed(0), p:fixed([256,256,0]), a:fixed([0,0,0]), s:fixed([100,100,100]), ...ks },
-    shapes:[{ ty:'gr', it:[geo, paint, { ty:'tr', p:fixed([0,0]), a:fixed([0,0]), s:fixed([100,100]), r:fixed(0), o:fixed(100) }] }] };
-}
-function makeLottie(shape, color) {
-  const fill = (mix) => ({ ty:'fl', c:fixed(rgb(color,mix)), o:fixed(100), r:1 });
-  const paint = shape === 'ring' ? { ty:'st', c:fixed(rgb(color)), o:fixed(100), w:fixed(56), lc:2, lj:2 } : fill(0);
-  const sway = frames([[-8],[8],[-8]]), pulse = frames([[100,100,100],[108,108,100],[100,100,100]]);
-  const sparks = [[110,130],[410,170],[330,420]].map(([x,y],i) => layer(i+1, geometry('star',24), fill(0.6), {
-    p:fixed([x,y,0]), r:frames([[0],[72],[144]]),
-    s:frames(i%2 ? [[100,100,100],[30,30,100],[100,100,100]] : [[40,40,100],[120,120,100],[40,40,100]])
-  }));
-  return { v:'5.7.4', fr:60, ip:0, op:120, w:512, h:512, assets:[], layers:[
-    ...sparks,
-    layer(4, geometry(shape === 'ring' ? 'orb' : shape, 65), fill(0.45), { r:sway, s:pulse }),
-    layer(5, geometry(shape,140), paint, { r:sway, s:pulse }),
-    ...(shape === 'ring' ? [] : [layer(6, geometry(shape,165), fill(-0.45), { r:sway, s:pulse })])
-  ] };
-}
-
-function animSlot(g, play, cls) {
-  registry.push(g);
-  return `<div class="${cls}" data-anim="${registry.length-1}" data-play="${play ? 1 : 0}"></div>`;
-}
-function mountAnims() {
-  document.querySelectorAll('[data-anim]').forEach(async (el) => {
-    const g = registry[el.dataset.anim], t = tpl(g.template_id);
-    let data = null;
-    if (g.lottie_url) {
-      if (!remoteCache.has(g.lottie_url)) {
-        remoteCache.set(g.lottie_url, fetch(g.lottie_url).then((r) => r.ok ? r.json() : null).catch(() => null));
+    function showToast(msg) {
+      state.toast = msg;
+      let el = $("toast-box");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "toast-box";
+        el.className = "fixed bottom-4 right-4 z-50";
+        document.body.appendChild(el);
       }
-      data = await remoteCache.get(g.lottie_url);
+      el.innerHTML = msg
+        ? `<div class="rounded-xl bg-[#2b5278] px-4 py-2.5 text-sm font-medium text-white shadow-2xl">${esc(msg)}</div>`
+        : "";
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => { el.innerHTML = ""; }, 3200);
     }
-    if (!el.isConnected) return;
-    data = data?.layers ? structuredClone(data) : makeLottie(g.model_shape || t?.shape || 'star', col(g.model_color || t?.models[0]?.color, '#b9b2d6'));
-    const play = el.dataset.play === '1';
-    const a = lottie.loadAnimation({ container:el, renderer:'svg', loop:true, autoplay:play, animationData:data });
-    anims.push(a);
-    if (!play) {
-      a.goToAndStop(0, true);
-      const tile = el.closest('[data-tile]');
-      if (tile) {
-        tile.onmouseenter = () => a.play();
-        tile.onmouseleave = () => a.goToAndStop(0, true);
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(990, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.26);
+      } catch {}
+    }
+
+    function giftBg(colors) {
+      const c = Array.isArray(colors) && colors.length >= 2 ? colors : ["#2b5278", "#17212b"];
+      return `radial-gradient(circle at 50% 40%, ${c[0]}, ${c[1]})`;
+    }
+
+    function fireConfetti(colors) {
+      if (typeof window.confetti === "function") {
+        window.confetti({
+          particleCount: 65,
+          spread: 70,
+          origin: { y: 0.65 },
+          colors: Array.isArray(colors) && colors.length ? colors : ["#5288c1", "#ffd54f", "#ffffff"],
+        });
       }
     }
-  });
-}
 
-/* ───────── Общие компоненты ───────── */
-function avatar(id, size = 44) {
-  const p = prof(id), g = giftById(p?.avatar_gift_id), box = `width:${size}px;height:${size}px`;
-  if (g) return `<div class="grid shrink-0 place-items-center rounded-[36%]" style="${box};background:${gradient(g.backdrop_colors)}">${shapeSvg(g.model_shape || tpl(g.template_id)?.shape, g.model_color, size*0.6)}</div>`;
-  if (p?.avatar_url) return `<img src="${esc(p.avatar_url)}" alt="" class="shrink-0 rounded-[36%] object-cover" style="${box}">`;
-  return `<div class="grid shrink-0 place-items-center rounded-[36%] bg-gradient-to-br from-accent to-pink-400 font-bold text-bg" style="${box};font-size:${size*0.42}px">${esc((p?.display_name || '?')[0].toUpperCase())}</div>`;
-}
-function uname(id) {
-  const p = prof(id), g = giftById(p?.worn_gift_id);
-  return `<span class="inline-flex min-w-0 items-center gap-1"><span class="truncate">${esc(p?.display_name || 'Игрок')}</span>${g ? shapeSvg(g.model_shape, g.model_color, 15) : ''}</span>`;
-}
-function tile(g, action = 'card', selected = false, extra = '') {
-  return `<button type="button" data-tile data-a="${action}" data-id="${esc(g.id)}" ${extra} title="${esc(giftName(g))}" class="relative aspect-square w-full overflow-hidden rounded-3xl ${selected ? 'ring-4 ring-accent' : ''}">
-    ${backdrop(g)}${animSlot(g, false, 'relative mx-auto w-4/5 aspect-square')}
-    ${g.mint_number != null ? `<span class="absolute right-2 top-2 rounded-full bg-black/45 px-2 text-[11px] font-bold">#${g.mint_number}</span>` : ''}
-    ${g.is_pinned ? '<span class="absolute left-2 top-2 text-xs">📌</span>' : ''}
-    <span class="absolute inset-x-1 bottom-1 truncate text-center text-[11px] font-semibold drop-shadow">${esc(giftName(g))}</span>
-  </button>`;
-}
-const modal = (title, close, body, wide) => `<div class="fixed inset-0 z-40 grid place-items-center bg-black/70 p-3" data-a="${close}" data-bg="1">
-  <div data-scroll="${close}" class="card max-h-[92vh] w-full overflow-y-auto ${wide ? 'max-w-3xl' : 'max-w-md'}">
-    <div class="mb-3 flex items-center justify-between"><h2 class="text-lg font-bold">${title}</h2><button data-a="${close}">✕</button></div>${body}
-  </div></div>`;
-const backBtn = '<button class="md:hidden" data-a="back">←</button>';
-const heading = (t) => `<h1 class="flex items-center gap-2 text-2xl font-black">${backBtn}${t}</h1>`;
-const page = (key, body) => `<div data-scroll="${key}" class="flex-1 overflow-y-auto p-4"><div class="mx-auto max-w-2xl space-y-4">${body}</div></div>`;
-const options = (list, selected) => list.map(([v,l]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(l)}</option>`).join('');
-
-/* ───────── Экраны ───────── */
-function authView() {
-  return `<main class="grid h-full place-items-center p-4"><form data-f="auth" class="card w-full max-w-sm space-y-3">
-    <div class="text-center text-5xl">🪐</div><h1 class="text-center text-2xl font-black">Orbita</h1>
-    <p class="text-center text-xs text-muted">Игровая песочница: Stars и подарки не имеют реальной ценности.</p>
-    ${configured ? '' : '<p class="text-sm text-gold">Заполните SUPABASE_URL и SUPABASE_ANON_KEY в коде.</p>'}
-    ${S.signup ? '<input id="a-name" class="field" placeholder="Имя" maxlength="40" required>' : ''}
-    <input id="a-email" class="field" type="email" placeholder="Email" required>
-    <input id="a-pass" class="field" type="password" placeholder="Пароль (от 6 символов)" minlength="6" required>
-    <button class="btn w-full" ${configured ? '' : 'disabled'}>${S.signup ? 'Зарегистрироваться' : 'Войти'}</button>
-    <button type="button" data-a="authMode" class="w-full text-sm text-accent">${S.signup ? 'У меня есть аккаунт' : 'Создать аккаунт'}</button>
-  </form></main>`;
-}
-
-function bonusButton() {
-  const p = me(), left = p.last_daily_claim ? new Date(p.last_daily_claim).getTime() + 86400000 - Date.now() : 0;
-  const mins = Math.ceil(left / 60000);
-  return `<button id="bonus" data-a="daily" class="btn2 w-full" ${left > 0 ? 'disabled' : ''}>🎁 ${left > 0 ? `Бонус через ${Math.floor(mins/60)} ч ${mins%60} м` : 'Забрать ежедневный бонус'} <span class="text-muted">стрик ${p.daily_streak}/7</span></button>`;
-}
-
-const inChat = (m, c) => c.type === 'channel' ? m.channel_id === c.id
-  : !m.channel_id && ((m.sender_id === S.uid && m.recipient_id === c.id) || (m.sender_id === c.id && m.recipient_id === S.uid));
-const preview = (m) => !m ? 'Нет сообщений' : m.kind === 'gift' ? '🎁 Подарок' : m.kind === 'trade' ? '🔁 Трейд' : m.kind === 'drop' ? '⭐ Чек' : m.body;
-
-function chatList() {
-  const q = S.query.trim().toLowerCase().replace(/^@/, '');
-  const all = [
-    ...S.channels.map((c) => ({ type:'channel', id:c.id, title:c.title, search:`${c.title} ${c.slug}`, pinned:c.is_system })),
-    ...S.profiles.map((p) => ({ type:'dm', id:p.id, title:p.display_name, pinned:p.id === S.uid,
-      search:`${p.display_name} ${S.usernames.filter((u) => u.owner_id === p.id).map((u) => u.handle).join(' ')}` }))
-  ].map((i) => ({ ...i, last:[...S.messages].reverse().find((m) => inChat(m, i)) }));
-  const list = all.filter((i) => q ? i.search.toLowerCase().includes(q) : i.type === 'channel' || i.pinned || i.last)
-    .sort((a,b) => Number(b.pinned) - Number(a.pinned) || (b.last?.created_at || '').localeCompare(a.last?.created_at || ''));
-  return list.map((i) => `<button data-a="openChat" data-type="${i.type}" data-id="${i.id}" class="flex w-full items-center gap-3 rounded-2xl p-2 text-left ${S.chat?.id === i.id ? 'bg-active' : 'hover:bg-white/5'}">
-      ${i.type === 'dm' ? avatar(i.id) : `<div class="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-accent font-bold text-accent">${esc(i.title[0])}</div>`}
-      <div class="min-w-0 flex-1"><div class="truncate font-semibold">${i.id === S.uid ? 'Избранное' : i.type === 'dm' ? uname(i.id) : esc(i.title)}</div>
-      <div class="truncate text-sm text-muted">${esc(preview(i.last))}</div></div></button>`).join('')
-    || '<p class="p-4 text-center text-sm text-muted">Ничего не найдено</p>';
-}
-
-function sidebar() {
-  const tabs = [['chats','💬','Чаты'],['craft','⚒️','Крафт'],['market','🛍️','Маркет'],['profile','👤','Профиль']];
-  if (me().is_admin === true) tabs.push(['admin','🛡️','Админ']);
-  return `<aside class="flex w-full flex-col border-r border-line bg-panel">
-    <div class="space-y-2 p-3">
-      <div class="flex items-center justify-between"><b class="text-xl">Orbita</b><span class="rounded-full bg-bg px-3 py-1 text-sm font-bold text-gold">⭐ ${me().balance_stars.toLocaleString('ru')}</span></div>
-      <input id="search" data-i="search" class="field" placeholder="Поиск людей и каналов" value="${esc(S.query)}">
-      ${bonusButton()}
-    </div>
-    <div data-scroll="list" class="flex-1 overflow-y-auto px-2"><div id="chatlist">${chatList()}</div>
-      <button data-a="newChannel" class="my-2 w-full text-sm text-accent">＋ Создать канал</button></div>
-    <nav class="m-2 flex rounded-3xl bg-bg p-1">${tabs.map(([t,icon,label]) => `<button data-a="tab" data-id="${t}" class="flex flex-1 flex-col items-center rounded-2xl py-1.5 text-[11px] ${S.tab === t ? 'bg-active' : 'text-muted'}"><span class="text-lg">${icon}</span>${label}</button>`).join('')}</nav>
-  </aside>`;
-}
-
-function tradeCard(m) {
-  const t = S.trades.find((x) => x.id === m.trade_id);
-  const side = (label, gifts = [], names = [], stars = 0) => `<div class="min-w-0 flex-1 space-y-1"><div class="text-xs text-muted">${label}</div>
-    <div class="grid grid-cols-2 gap-1">${gifts.map((g) => tile(g, 'snap', false, `data-msg="${m.id}"`)).join('')}</div>
-    ${names.map((n) => `<div class="truncate text-sm text-accent">@${esc(n)}</div>`).join('')}
-    ${stars > 0 ? `<div class="text-sm text-gold">⭐ ${Number(stars)}</div>` : ''}
-    ${!gifts.length && !names.length && !stars ? '<div>—</div>' : ''}</div>`;
-  const status = { pending:'Ожидает ответа', accepted:'✅ Принят', declined:'❌ Отклонён', cancelled:'Отменён' };
-  const x = m.meta;
-  let buttons = '';
-  if (t?.status === 'pending') buttons = t.to_id === S.uid
-    ? `<div class="grid grid-cols-2 gap-2"><button class="btn" data-a="accept" data-id="${t.id}">Принять</button><button class="btn2" data-a="decline" data-id="${t.id}">Отклонить</button></div>`
-    : `<button class="btn2 w-full" data-a="decline" data-id="${t.id}">Отменить</button>`;
-  return `<div class="w-72 max-w-full space-y-2"><b>🔁 Предложение трейда</b><div class="flex gap-3">
-    ${side('Отдаёт', x.offer_gifts, x.offer_usernames, x.offer_stars)}${side('Получает', x.want_gifts, x.want_usernames, x.want_stars)}</div>
-    <div class="text-sm text-muted">${t ? status[t.status] : ''}</div>${buttons}</div>`;
-}
-
-function messageHtml(m, channel) {
-  const mine = !channel && m.sender_id === S.uid;
-  let body = '';
-  if (m.kind === 'text') body = `<p class="whitespace-pre-wrap break-words">${esc(m.body)}</p>`;
-  if ((m.kind === 'gift' || m.kind === 'rare') && m.meta.gift) {
-    const g = m.meta.gift;
-    body = `<div class="w-52"><p class="mb-2 text-sm font-semibold">${m.kind === 'rare' ? '💎 ' + esc(m.body) : '🎁 Подарок'}</p>${tile(g, 'snap', false, `data-msg="${m.id}"`)}
-      <p class="mt-1 text-xs text-muted">${esc(g.model_name || 'Обычный')}${g.model_rarity ? ` · ${Number(g.model_rarity)}%` : ''}</p></div>`;
-  }
-  if (m.kind === 'trade') body = tradeCard(m);
-  if (m.kind === 'drop') {
-    const d = S.drops.find((x) => x.id === m.drop_id);
-    if (d) body = `<div class="w-60 text-center"><div class="text-4xl">⭐</div><div class="text-2xl font-black text-gold">${d.amount} Stars</div><p class="mb-2 text-sm">${esc(m.body)}</p>
-      ${d.claimed_at ? `<p class="flex justify-center gap-1 text-sm text-muted">Забрал(а): ${uname(d.claimed_by)}</p>` : `<button class="btn w-full" data-a="claim" data-id="${d.id}">Забрать</button>`}</div>`;
-  }
-  const reactions = channel ? `<div class="mt-2 flex flex-wrap items-center gap-1">${EMOJI.map((e) => {
-    const users = m.reactions[e] || [];
-    return `<button data-a="react" data-id="${m.id}" data-emoji="${e}" class="rounded-full px-2 text-sm ${users.includes(S.uid) ? 'bg-accent text-bg' : 'bg-white/5'}">${e}${users.length ? ' ' + users.length : ''}</button>`;
-  }).join('')}<span class="ml-auto pl-2 text-xs text-muted">👁 ${m.views}</span></div>` : '';
-  return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[85%] rounded-3xl px-4 py-2 ${mine ? 'rounded-br-md bg-active' : 'rounded-bl-md bg-panel'}">
-    ${body}${reactions}<div class="text-right text-[10px] text-muted">${new Date(m.created_at).toLocaleTimeString('ru', { hour:'2-digit', minute:'2-digit' })}</div></div></div>`;
-}
-
-function chatView() {
-  const c = S.chat;
-  if (!c) return '<div class="grid flex-1 place-items-center text-muted">Выберите чат, чтобы начать общение</div>';
-  const channel = c.type === 'channel' ? S.channels.find((x) => x.id === c.id) : null;
-  const canWrite = c.type === 'dm' || channel?.owner_id === S.uid;
-  const head = c.type === 'dm'
-    ? `<button data-a="profile" data-id="${c.id}" class="flex min-w-0 items-center gap-3 text-left">${avatar(c.id,40)}<div><div class="font-bold">${uname(c.id)}</div><div class="text-xs text-muted">открыть профиль</div></div></button>`
-    : `<div class="min-w-0"><div class="truncate font-bold">${esc(channel?.title)}</div><div class="truncate text-xs text-muted">@${esc(channel?.slug)} · ${esc(channel?.description)}</div></div>`;
-  return `<header class="flex items-center gap-3 border-b border-line bg-panel px-4 py-2">${backBtn}${head}</header>
-    <div id="messages" data-scroll="chat-${c.id}" class="flex-1 space-y-2 overflow-y-auto p-4">${S.messages.filter((m) => inChat(m,c)).map((m) => messageHtml(m, channel)).join('')}</div>
-    ${canWrite ? `<form data-f="send" class="flex gap-2 border-t border-line bg-panel p-3"><button type="button" class="btn2" data-a="pick">🎁</button>
-      <input id="msg-${c.id}" class="field" placeholder="Сообщение" maxlength="4000" autocomplete="off"><button class="btn">➤</button></form>`
-      : '<div class="border-t border-line bg-panel p-4 text-center text-sm text-muted">Писать может только владелец канала</div>'}`;
-}
-
-function profileView() {
-  const id = S.profileId || S.uid, p = prof(id);
-  if (!p) return '';
-  const own = id === S.uid, worn = giftById(p.worn_gift_id), gifts = giftsOf(id);
-  const names = S.usernames.filter((u) => u.owner_id === id);
-  return `<div data-scroll="profile-${id}" class="flex-1 overflow-y-auto">
-    <div class="relative overflow-hidden px-4 pb-6 pt-4 text-center" style="background:${worn ? gradient(worn.backdrop_colors) : '#1b1827'}">
-      ${worn ? `<div class="absolute inset-0 opacity-15" style="${esc('background-image:' + patternImage(worn))}"></div>` : ''}
-      <div class="relative flex flex-col items-center gap-2"><div class="self-start">${backBtn}</div>${avatar(id,104)}
-        <h1 class="text-2xl font-black">${uname(id)}</h1>
-        ${p.active_username ? `<div class="text-sm">@${esc(p.active_username)}</div>` : ''}
-        ${p.bio ? `<p class="max-w-md text-sm">${esc(p.bio)}</p>` : ''}
-        <div class="flex flex-wrap justify-center gap-2">${own
-          ? '<button class="btn" data-a="edit">Изменить</button><button class="btn2" data-a="logout">Выйти</button>'
-          : `<button class="btn" data-a="openChat" data-type="dm" data-id="${id}">Написать</button><button class="btn" data-a="trade" data-id="${id}">Предложить трейд</button>`}</div>
-      </div></div>
-    <div class="mx-auto max-w-2xl space-y-4 p-4">
-      <section class="card"><h2 class="mb-2 font-bold">Юзернеймы</h2><div class="flex flex-wrap gap-2">
-        ${names.map((u) => `<button ${own ? '' : 'disabled'} data-a="activeName" data-id="${esc(u.handle)}" class="chip ${p.active_username === u.handle ? 'on' : ''}">@${esc(u.handle)}${u.is_nft ? ' 💎' : ''}</button>`).join('') || '<span class="text-sm text-muted">Пока нет.</span>'}
-      </div></section>
-      <section><h2 class="mb-2 font-bold">Подарки · ${gifts.length}</h2><div class="grid grid-cols-3 gap-2">${gifts.map((g) => tile(g)).join('')}</div></section>
-    </div></div>`;
-}
-
-function craftView() {
-  const t = tpl(S.craftTemplate) || S.templates[0];
-  const mine = giftsOf(S.uid);
-  S.craft = S.craft.filter((id) => mine.some((g) => g.id === id));
-  const slots = [0,1,2].map((i) => S.craft[i] ? tile(giftById(S.craft[i]), 'craftPick')
-    : '<div class="grid aspect-square place-items-center rounded-3xl border-2 border-dashed border-line text-muted">＋</div>').join('');
-  return page('craft', `${heading('Крафт 3 → 1')}<div class="card space-y-3"><div class="grid grid-cols-3 gap-3">${slots}</div>
-    <select id="craft-tpl" data-c="craftTemplate" class="field">${options(S.templates.map((x) => [x.id,x.name]), t?.id)}</select>
-    <div class="flex flex-wrap gap-2 text-xs text-muted">${(t?.models || []).map((m) => `<span class="flex items-center gap-1">${shapeSvg(t.shape,m.color,12)}${esc(m.name)} ${Number(m.rarity)}%</span>`).join('')}</div>
-    <p class="text-xs text-muted">Проценты указаны для апгрейда. При крафте шансы на редкие варианты выше.</p>
-    <button class="btn w-full" data-a="craft" ${S.craft.length === 3 && !S.busy ? '' : 'disabled'}>Скрафтить за 250 ⭐</button></div>
-    <h2 class="font-bold">Ваши подарки</h2><div class="grid grid-cols-3 gap-2 sm:grid-cols-4">${mine.map((g) => tile(g, 'craftPick', S.craft.includes(g.id))).join('')}</div>
-    ${mine.length ? '' : '<p class="text-muted">Купите подарки в Маркете.</p>'}`);
-}
-
-function nameOffer() {
-  const h = val('buy-name').trim().toLowerCase().replace(/^@/, '') ;
-  if (!h) return '';
-  if (!/^[a-z][a-z0-9_]{2,31}$/.test(h)) return '<p class="text-sm text-muted">3–32 символа: латиница, цифры, _; начинается с буквы.</p>';
-  if (S.usernames.some((u) => u.handle === h && u.owner_id)) return `<p class="text-sm text-gold">@${h} уже занят</p>`;
-  return `<button class="btn w-full" data-a="buyName" data-id="${h}">Купить @${h} за ${namePrice(h)} ⭐</button>`;
-}
-
-function marketView() {
-  const goods = S.templates.map((t) => {
-    const g = { id:t.id, template_id:t.id, name:t.name, model_shape:t.shape, model_color:t.models[0]?.color, lottie_url:t.models[0]?.lottie_url };
-    return `<div class="card space-y-2 !p-2">${tile(g,'none')}<button class="btn w-full" data-a="buyGift" data-id="${t.id}">${t.price} ⭐</button></div>`;
-  }).join('');
-  return page('market', `${heading('Маркет')}<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">${goods}</div>
-    <section class="card space-y-3"><h2 class="font-bold">Юзернеймы</h2>
-      <input id="buy-name" data-i="buyName" class="field" placeholder="Придумайте @username" maxlength="33" autocomplete="off"><div id="name-offer"></div>
-      <p class="text-sm text-muted">Редкие свободные:</p><div class="flex flex-wrap gap-2">${S.usernames.filter((u) => !u.owner_id).map((u) =>
-        `<button class="btn2" data-a="buyName" data-id="${esc(u.handle)}">@${esc(u.handle)} · <span class="text-gold">${namePrice(u.handle)} ⭐</span></button>`).join('')}</div>
-    </section>`);
-}
-
-function adminView() {
-  if (me().is_admin !== true) return '';
-  const tabs = ['Stars','Подарок','Юзернейм','Чек-дроп','Каталог'], tab = S.adminTab, t = tpl(S.adminTemplate);
-  const target = `<select id="ad-target" class="field">${options(S.profiles.map((p) => [p.id, `${p.display_name}${p.active_username ? ' @' + p.active_username : ''} · ⭐${p.balance_stars}`]), S.uid)}</select>`;
-  const variant = (key, label, list = []) => `<select id="ad-${key}-${t?.id || 'any'}" class="field" ${t ? '' : 'disabled'}>${options([['', label + ': случайно'], ...list.map((v) => [v.name, `${v.name} (${v.rarity}%)`])], '')}</select>`;
-  let body = '';
-  if (tab === 'Stars') body = `${target}<input id="ad-amount" class="field" type="number" value="500"><input id="ad-note" class="field" placeholder="Комментарий"><button class="btn w-full" data-a="adStars">Применить (минус списывает)</button>`;
-  if (tab === 'Подарок') body = `${target}<select id="ad-tpl" data-c="adminTemplate" class="field">${options([['','Случайный NFT'], ...S.templates.map((x) => [x.id,x.name])], S.adminTemplate)}</select>
-    ${variant('model','Модель',t?.models)}${variant('back','Фон',t?.backdrops)}${variant('pat','Узор',t?.patterns)}<button class="btn w-full" data-a="adGift">Выдать подарок</button>`;
-  if (tab === 'Юзернейм') body = `${target}<input id="ad-handle" class="field" placeholder="@username"><label class="flex gap-2 text-sm"><input id="ad-nft" type="checkbox" checked>Коллекционный</label><button class="btn w-full" data-a="adName">Выдать ник</button>`;
-  if (tab === 'Чек-дроп') body = '<input id="ad-drop" class="field" type="number" min="400" max="600" value="500"><button class="btn w-full" data-a="adDrop">Запустить в @drops</button>';
-  if (tab === 'Каталог') body = `<p class="text-sm text-muted">Массив шаблонов. Совпадающий slug обновляется.</p><textarea id="ad-json" class="field h-64 font-mono text-xs"></textarea>
-    <div class="flex flex-wrap gap-2"><button class="btn2" data-a="adExample">Пример</button><label class="btn2 cursor-pointer">Файл .json<input type="file" accept=".json" data-c="jsonFile" hidden></label><button class="btn" data-a="adImport">Импортировать</button></div>`;
-  return page('admin', `${heading('Админка')}<div class="flex flex-wrap gap-2">${tabs.map((x) => `<button data-a="adTab" data-id="${x}" class="${x === tab ? 'btn' : 'btn2'}">${x}</button>`).join('')}</div><div class="card space-y-3">${body}</div>`);
-}
-
-/* ───────── Модальные окна ───────── */
-function cardModal() {
-  const g = giftById(S.card.id) || S.card;
-  const mine = g.owner_id === S.uid, worn = me().worn_gift_id === g.id;
-  const rows = [['Модель',g.model_name,g.model_rarity],['Фон',g.backdrop_name,g.backdrop_rarity],['Узор',g.pattern_name,g.pattern_rarity]];
-  return modal(esc(giftName(g)), 'closeCard', `<div class="relative overflow-hidden rounded-3xl">${backdrop(g)}${animSlot(g, true, 'relative mx-auto w-64 h-64')}
-      ${g.mint_number != null ? `<div class="absolute -right-10 top-6 w-40 rotate-45 bg-gold py-1 text-center text-sm font-black text-bg">#${g.mint_number}</div>` : ''}</div>
-    <p class="mt-3 flex justify-center gap-1 text-sm text-muted">${g.owner_id ? 'Владелец: ' + uname(g.owner_id) : 'Этот подарок уже сожжён'}</p>
-    ${g.is_upgraded ? `<table class="mt-3 w-full text-sm">${rows.map(([l,v,r]) => `<tr class="border-b border-line"><td class="py-2 text-muted">${l}</td><td>${esc(v)}</td><td class="text-right text-accent">${Number(r)}%</td></tr>`).join('')}</table>`
-      : '<p class="mt-3 text-center text-sm text-muted">Обычный подарок. Апгрейд раскроет модель, фон и узор.</p>'}
-    ${mine ? `<div class="mt-4 grid grid-cols-2 gap-2">
-      ${g.is_upgraded ? '' : `<button class="btn col-span-2" data-a="upgrade" data-id="${g.id}">Улучшить за 400 ⭐</button>`}
-      <button class="btn2" data-a="pin" data-id="${g.id}">${g.is_pinned ? 'Открепить' : 'Закрепить'}</button>
-      <button class="btn" data-a="wear" data-id="${worn ? '' : g.id}" ${g.is_upgraded ? '' : 'disabled'}>${worn ? 'Снять' : 'Надеть в профиль'}</button>
-      <button class="btn2 col-span-2" data-a="giftAvatar" data-id="${g.id}">Сделать аватаркой</button></div>` : ''}`);
-}
-
-function editModal() {
-  const p = me();
-  return modal('Редактирование', 'closeEdit', `<form data-f="profile" class="space-y-3">
-    <input id="ed-name" class="field" maxlength="40" required value="${esc(p.display_name)}">
-    <textarea id="ed-bio" class="field" maxlength="200" placeholder="О себе">${esc(p.bio)}</textarea>
-    <label class="btn2 w-full cursor-pointer">Загрузить аватарку<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-c="avatarFile" hidden></label>
-    <p class="text-sm text-muted">Или выберите подарок:</p>
-    <div class="grid grid-cols-4 gap-2">${giftsOf(S.uid).map((g) => tile(g, 'giftAvatar', p.avatar_gift_id === g.id)).join('')}</div>
-    <button class="btn w-full">Сохранить</button></form>`);
-}
-
-function tradeModal() {
-  const T = S.trade;
-  const column = (owner, key) => `<div class="space-y-2"><h3 class="flex font-bold">${uname(owner)}</h3>
-    <div data-scroll="trade-${key}" class="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto p-1">${giftsOf(owner).map((g) => tile(g, 'tradeGift', T[key].gifts.has(g.id), `data-side="${key}"`)).join('')}</div>
-    <div class="flex flex-wrap gap-1">${S.usernames.filter((u) => u.owner_id === owner).map((u) => `<button data-a="tradeName" data-side="${key}" data-id="${esc(u.handle)}" class="chip ${T[key].names.has(u.handle) ? 'on' : ''}">@${esc(u.handle)}</button>`).join('')}</div>
-    <label class="block text-sm text-muted">Доплата Stars<input id="stars-${key}" type="number" min="0" class="field mt-1"></label></div>`;
-  return modal('Трейд', 'closeTrade', `<div class="grid gap-4 sm:grid-cols-2">${column(S.uid,'offer')}${column(T.partner,'want')}</div>
-    <button class="btn mt-4 w-full" data-a="sendTrade">Отправить предложение</button>`, true);
-}
-
-function modals() {
-  let html = '';
-  if (S.newChannel) html += modal('Новый канал', 'closeChannel', `<form data-f="channel" class="space-y-3">
-    <input id="ch-title" class="field" placeholder="Название" maxlength="60" required>
-    <input id="ch-slug" class="field" placeholder="Адрес (латиница)" pattern="[A-Za-z][A-Za-z0-9_]{2,31}" required>
-    <input id="ch-desc" class="field" placeholder="Описание"><button class="btn w-full">Создать</button></form>`);
-  if (S.picking && S.chat) {
-    const gifts = giftsOf(S.uid);
-    html += modal(S.chat.type === 'dm' && S.chat.id !== S.uid ? 'Подарить (перейдёт получателю)' : 'Показать подарок', 'closePick',
-      `<div class="grid grid-cols-3 gap-2">${gifts.map((g) => tile(g, 'sendGift')).join('')}</div>${gifts.length ? '' : '<p class="text-center text-muted">Подарков пока нет.</p>'}`);
-  }
-  if (S.editing) html += editModal();
-  if (S.trade) html += tradeModal();
-  if (S.card) html += cardModal();
-  return html;
-}
-
-/* ───────── Рендер ───────── */
-function render() {
-  const keep = {}, scroll = {};
-  const active = document.activeElement, activeId = active?.id, sel = [active?.selectionStart, active?.selectionEnd];
-  document.querySelectorAll('input[id],textarea[id],select[id]').forEach((el) => keep[el.id] = el.type === 'checkbox' ? el.checked : el.value);
-  document.querySelectorAll('[data-scroll]').forEach((el) => scroll[el.dataset.scroll] = [el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight < 80]);
-  anims.forEach((a) => a.destroy());
-  anims = [];
-  registry = [];
-
-  if (!S.uid) { $('#app').innerHTML = authView(); $('#modal').innerHTML = ''; }
-  else if (!S.ready || !me()) { $('#app').innerHTML = '<div class="grid h-full place-items-center text-muted">Загрузка…</div>'; $('#modal').innerHTML = ''; }
-  else {
-    const views = { chats:chatView, profile:profileView, craft:craftView, market:marketView, admin:adminView };
-    $('#app').innerHTML = `<div class="flex h-[100dvh] overflow-hidden">
-      <div class="${S.open ? 'hidden md:flex' : 'flex'} w-full shrink-0 md:w-[360px]">${sidebar()}</div>
-      <main class="${S.open ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col">${views[S.tab]()}</main></div>`;
-    $('#modal').innerHTML = modals();
-  }
-
-  for (const [id, value] of Object.entries(keep)) {
-    const el = document.getElementById(id);
-    if (!el || el.id === 'search') continue;
-    if (el.type === 'checkbox') el.checked = value; else el.value = value;
-  }
-  if (activeId) {
-    const el = document.getElementById(activeId);
-    el?.focus();
-    if (el && sel[0] != null && el.type !== 'number' && el.type !== 'email') el.setSelectionRange(sel[0], sel[1]);
-  }
-  document.querySelectorAll('[data-scroll]').forEach((el) => {
-    const saved = scroll[el.dataset.scroll];
-    if (saved) el.scrollTop = saved[0];
-  });
-  const box = $('#messages');
-  if (box && S.chat) {
-    const list = S.messages.filter((m) => inChat(m, S.chat));
-    const key = S.chat.id + (list.at(-1)?.id || '');
-    const saved = scroll[box.dataset.scroll];
-    if (!saved || (key !== lastMessageKey && (saved[1] || list.at(-1)?.sender_id === S.uid))) box.scrollTop = box.scrollHeight;
-    lastMessageKey = key;
-    if (S.chat.type === 'channel') {
-      const ids = list.filter((m) => !seen.has(m.id)).map((m) => m.id);
-      if (ids.length) { ids.forEach((id) => seen.add(id)); db.rpc('view_messages', { p_ids: ids }).then(() => {}); }
+    function getTemplate(id) {
+      return state.templates.find((t) => t.id === id) || { title: "Gift", slug: "gift", emoji: "🎁", lottie_url: "", models_json: [] };
     }
-  }
-  if ($('#name-offer')) $('#name-offer').innerHTML = nameOffer();
-  mountAnims();
-}
 
-/* ───────── Данные и Realtime ───────── */
-async function load() {
-  const uid = S.uid, seq = ++loadSeq;
-  if (!uid) return;
-  const owners = [...new Set([uid, S.profileId, S.trade?.partner].filter(Boolean))];
-  const results = await Promise.all([
-    db.from('profiles').select('*').order('created_at'),
-    db.from('usernames').select('*').order('handle'),
-    db.from('gift_templates').select('*').order('price'),
-    db.from('channels').select('*').order('created_at'),
-    db.from('messages').select('*').order('created_at', { ascending:false }).limit(500),
-    db.from('trades').select('id,from_id,to_id,status'),
-    db.from('star_drops').select('*'),
-    db.from('gift_instances').select('*').in('owner_id', owners)
-  ]);
-  if (seq !== loadSeq || uid !== S.uid) return;
-  const failed = results.find((r) => r.error);
-  if (failed) return toast(failed.error.message);
-  const [profiles, usernames, templates, channels, messages, trades, drops, gifts] = results.map((r) => r.data);
-  const have = new Set(gifts.map((g) => g.id));
-  const need = profiles.flatMap((p) => [p.worn_gift_id, p.avatar_gift_id]).filter((id) => id && !have.has(id));
-  if (need.length) {
-    const extra = await db.from('gift_instances').select('*').in('id', need);
-    if (seq !== loadSeq || uid !== S.uid) return;
-    gifts.push(...(extra.data || []));
-  }
-  Object.assign(S, { profiles, usernames, templates, channels, messages:messages.reverse(), trades, drops, gifts, ready:true });
-  render();
-}
-const schedule = () => { clearTimeout(loadTimer); loadTimer = setTimeout(load, 300); };
+    function getGift(id) {
+      return state.gifts.find((g) => g.id === id);
+    }
 
-function setSession(session) {
-  const uid = session?.user.id || null;
-  if (uid === S.uid) return;
-  if (live) { db.removeChannel(live); live = null; }
-  S = fresh();
-  S.uid = uid;
-  seen.clear();
-  $('#reel').innerHTML = '';
-  render();
-  if (!uid) return;
-  load();
-  live = db.channel('orbita-' + uid);
-  ['messages','trades','star_drops','profiles','gift_instances','usernames','channels','gift_templates']
-    .forEach((table) => live.on('postgres_changes', { event:'*', schema:'public', table }, schedule));
-  live.subscribe((status) => { if (status === 'SUBSCRIBED') schedule(); });
-}
+    function getProfile(id) {
+      return state.profiles.find((p) => p.id === id) || { display_name: "Drops", username: "@drops" };
+    }
 
-async function run(fn, args = {}, ok) {
-  if (S.busy) return null;
-  S.busy = true;
-  const { data, error } = await db.rpc(fn, args);
-  S.busy = false;
-  if (error) { toast(error.message); render(); return null; }
-  if (ok) toast(ok);
-  await load();
-  return data ?? true;
-}
+    function getGiftLottieUrl(g) {
+      const tpl = getTemplate(g.template_id);
+      const models = Array.isArray(tpl.models_json) ? tpl.models_json : [];
+      const exact = models.find((m) => m.name === g.model_name && m.lottie_url && m.lottie_url.endsWith(".json"));
+      if (exact) return exact.lottie_url;
+      if (tpl.lottie_url && tpl.lottie_url.endsWith(".json")) return tpl.lottie_url;
+      if (tpl.slug) {
+        const cleanSlug = tpl.slug.replace(/-/g, "");
+        return `https://fragment.com{cleanSlug}-${g.mint_number || 1}.lottie.json`;
+      }
+      return "";
+    }
 
-async function openCard(snapshot) {
-  const { data, error } = await db.from('gift_instances').select('*').eq('id', snapshot.id).maybeSingle();
-  if (error) return toast(error.message);
-  S.card = data ? { ...data, name:snapshot.name } : { ...snapshot, owner_id:null };
-  render();
-}
+    function mountLottiePlayers() {
+      if (!window.lottie) return;
+      document.querySelectorAll("[data-lottie-url]").forEach((el) => {
+        const url = el.getAttribute("data-lottie-url");
+        if (!url || !url.endsWith(".json") || el.dataset.mounted) return;
+        el.dataset.mounted = "1";
+        try {
+          const anim = window.lottie.loadAnimation({
+            container: el,
+            renderer: "svg",
+            loop: true,
+            autoplay: el.dataset.autoplay === "true",
+            path: url,
+          });
+          anim.addEventListener("DOMLoaded", () => {
+            const fb = el.parentElement?.querySelector(".lottie-fallback");
+            if (fb) fb.style.display = "none";
+          });
+          anim.addEventListener("data_failed", () => { el.innerHTML = ""; });
+          const tile = el.closest(".gift-tile");
+          if (tile && el.dataset.autoplay !== "true") {
+            tile.addEventListener("mouseenter", () => anim.play());
+            tile.addEventListener("mouseleave", () => anim.goToAndStop(0, true));
+          }
+        } catch {}
+      });
+    }
 
-/* ───────── Рулетка крафта (отдельный слой, Realtime её не перерисовывает) ───────── */
-function spin(t, won) {
-  const WIN = 25;
-  const strip = Array.from({ length:30 }, () => t.models[Math.floor(Math.random() * t.models.length)]);
-  strip[WIN] = { name:won.model_name, color:won.model_color };
-  $('#reel').innerHTML = `<div class="fixed inset-0 z-40 grid place-items-center bg-black/80 p-4"><div class="card relative h-32 w-full max-w-xl overflow-hidden !p-0">
-    <div class="absolute left-1/2 top-0 z-10 h-full w-0.5 bg-gold"></div>
-    <div id="strip" class="absolute left-1/2 top-2 flex" style="transform:translateX(-56px);transition:transform 3s cubic-bezier(.12,.7,.15,1)">
-      ${strip.map((m) => `<div class="flex h-28 w-28 shrink-0 flex-col items-center justify-center border-x border-line">${shapeSvg(t.shape,m.color,52)}<span class="w-full truncate px-1 text-center text-xs">${esc(m.name)}</span></div>`).join('')}
-    </div></div></div>`;
-  setTimeout(() => { const el = $('#strip'); if (el) el.style.transform = `translateX(-${WIN*112+56}px)`; }, 50);
-  for (let i = 0; i < 18; i++) setTimeout(() => tone(520 + i*12, 0, 0.08, 0.03), 3000 * Math.pow(i/18, 1.8));
-  setTimeout(() => {
-    if (S.uid !== won.owner_id) return;
-    $('#reel').innerHTML = '';
-    S.card = won;
-    render();
-    celebrate(won.backdrop_colors);
-    if (Number(won.model_rarity) <= 1.5) toast('Редкая модель! Кэшбэк 700 ⭐');
-  }, 3400);
-}
+    async function ensureSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) return session.user;
+      const { data, error } = await sb.auth.signInAnonymously({
+        options: { data: { display_name: "Collector" } },
+      });
+      if (error) {
+        showToast("Включи Anonymous Sign-Ins в Supabase Auth: " + error.message);
+        return null;
+      }
+      return data.user;
+    }
 
-/* ───────── Действия ───────── */
-const toggleSet = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
-const go = (patch) => { Object.assign(S, patch); render(); };
+    async function loadAll() {
+      state.user = await ensureSession();
+      if (!state.user) return render();
 
-const actions = {
-  none: () => {},
-  authMode: () => go({ signup: !S.signup }),
-  logout: () => db.auth.signOut(),
-  back: () => go({ open:false }),
-  tab: (d) => go({ tab:d.id, profileId:null, open:true }),
-  openChat: (d) => go({ tab:'chats', chat:{ type:d.type, id:d.id }, profileId:null, open:true, query:'' }),
-  profile: (d) => { go({ tab:'profile', profileId:d.id, open:true }); load(); },
-  newChannel: () => go({ newChannel:true }),
-  closeChannel: () => go({ newChannel:false }),
-  pick: () => go({ picking:true }),
-  closePick: () => go({ picking:false }),
-  edit: () => go({ editing:true }),
-  closeEdit: () => go({ editing:false }),
-  closeCard: () => go({ card:null }),
-  card: (d) => go({ card:giftById(d.id) }),
-  snap: (d) => {
-    const meta = S.messages.find((m) => m.id === d.msg)?.meta;
-    const g = meta && [meta.gift, ...(meta.offer_gifts || []), ...(meta.want_gifts || [])].find((x) => x?.id === d.id);
-    if (g) openCard(g);
-  },
-  daily: async () => {
-    const n = await run('claim_daily_stars');
-    if (n) { tone(880); toast(`Получено ${n} ⭐`); }
-  },
-  buyGift: (d) => run('buy_gift', { p_template_id:d.id }, 'Подарок в вашем профиле'),
-  buyName: (d) => run('buy_username', { p_handle:d.id }, `@${d.id} ваш!`),
-  activeName: (d) => run('set_active_username', { p_handle: me().active_username === d.id ? null : d.id }, 'Ник переключён'),
-  upgrade: async (d) => {
-    const g = await run('upgrade_gift', { p_gift_id:d.id });
-    if (!g) return;
-    go({ card:g });
-    celebrate(g.backdrop_colors);
-    if (Number(g.model_rarity) <= 1.5) toast('Редкая модель! Кэшбэк 700 ⭐');
-  },
-  pin: (d) => run('toggle_pin', { p_gift_id:d.id }, 'Готово'),
-  wear: (d) => run('set_worn_gift', { p_gift_id:d.id || null }, d.id ? 'Подарок надет' : 'Подарок снят'),
-  giftAvatar: (d) => run('set_avatar_gift', { p_gift_id:d.id }, 'Аватарка обновлена'),
-  sendGift: (d) => {
-    const c = S.chat;
-    S.picking = false;
-    render();
-    run('send_gift', { p_gift_id:d.id, p_recipient_id:c.type === 'dm' ? c.id : null, p_channel_id:c.type === 'channel' ? c.id : null }, 'Подарок отправлен');
-  },
-  accept: (d) => run('accept_trade', { p_trade_id:d.id }, 'Обмен выполнен'),
-  decline: (d) => run('decline_trade', { p_trade_id:d.id }, 'Трейд закрыт'),
-  claim: async (d) => {
-    const n = await run('claim_star_drop', { p_drop_id:d.id });
-    if (n) { toast(`+${n} ⭐`); celebrate(['#ffc857','#fff1c4']); }
-  },
-  react: (d) => run('toggle_reaction', { p_message_id:d.id, p_emoji:d.emoji }),
-  trade: (d) => {
-    go({ trade:{ partner:d.id, offer:{ gifts:new Set(), names:new Set() }, want:{ gifts:new Set(), names:new Set() } } });
-    load();
-  },
-  closeTrade: () => go({ trade:null }),
-  tradeGift: (d) => { toggleSet(S.trade[d.side].gifts, d.id); render(); },
-  tradeName: (d) => { toggleSet(S.trade[d.side].names, d.id); render(); },
-  sendTrade: async () => {
-    const T = S.trade;
-    const stars = (k) => Math.max(0, Math.floor(Number(val('stars-' + k)) || 0));
-    const owned = (set, owner) => [...set].filter((id) => giftById(id)?.owner_id === owner);
-    const ok = await run('create_trade', {
-      p_to:T.partner,
-      p_offer_gifts:owned(T.offer.gifts, S.uid), p_offer_names:[...T.offer.names], p_offer_stars:stars('offer'),
-      p_want_gifts:owned(T.want.gifts, T.partner), p_want_names:[...T.want.names], p_want_stars:stars('want')
-    }, 'Предложение отправлено');
-    if (ok) go({ trade:null, tab:'chats', chat:{ type:'dm', id:T.partner }, profileId:null, open:true });
-  },
-  craftPick: (d) => {
-    if (S.busy) return;
-    if (S.craft.includes(d.id)) S.craft = S.craft.filter((x) => x !== d.id);
-    else if (S.craft.length < 3) S.craft.push(d.id);
-    render();
-  },
-  craft: async () => {
-    const t = tpl(S.craftTemplate) || S.templates[0];
-    if (!t || S.craft.length !== 3) return;
-    tone(330);
-    const won = await run('craft_gift', { p_burn_ids:S.craft, p_target_template_id:t.id });
-    if (won) { S.craft = []; render(); spin(t, won); }
-  },
-  adTab: (d) => go({ adminTab:d.id }),
-  adStars: () => {
-    const amount = Math.trunc(Number(val('ad-amount')));
-    if (!amount) return toast('Укажите сумму');
-    run('admin_grant_stars', { p_target_user_id:val('ad-target'), p_amount:amount, p_note:val('ad-note') }, 'Баланс изменён');
-  },
-  adGift: () => {
-    const k = S.adminTemplate || 'any';
-    run('admin_grant_gift', {
-      p_target_user_id:val('ad-target'), p_template_id:S.adminTemplate || null,
-      p_model_name:val('ad-model-' + k) || null, p_backdrop_name:val('ad-back-' + k) || null, p_pattern_name:val('ad-pat-' + k) || null
-    }, 'Подарок выдан');
-  },
-  adName: () => run('admin_grant_username', { p_target_user_id:val('ad-target'), p_handle:val('ad-handle'), p_is_nft:$('#ad-nft').checked }, 'Ник выдан'),
-  adDrop: () => run('admin_create_star_drop', { p_amount:Math.trunc(Number(val('ad-drop'))) }, 'Чек опубликован в @drops'),
-  adExample: () => {
-    $('#ad-json').value = JSON.stringify([{ slug:'paper-lantern', name:'Бумажный фонарь', price:320, shape:'gem',
-      models:[{ name:'Рисовый', rarity:98.8, color:'#f5e6c8' }, { name:'Праздничный', rarity:1.2, color:'#ff5533' }],
-      backdrops:[{ name:'Ночь', rarity:100, colors:['#40518f','#0d1030'] }],
-      patterns:[{ name:'Огоньки', rarity:100, glyph:'•' }] }], null, 2);
-  },
-  adImport: () => {
-    let catalog;
-    try { catalog = JSON.parse(val('ad-json')); } catch { return toast('Некорректный JSON'); }
-    if (!Array.isArray(catalog)) return toast('Нужен массив шаблонов');
-    run('admin_import_templates', { p_catalog:catalog }, 'Каталог импортирован');
-  }
-};
+      const [profRes, allProfRes, chRes, tplRes, giftRes, userRes, tradeRes, dropRes] = await Promise.all([
+        sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle(),
+        sb.from("profiles").select("*").order("created_at", { ascending: true }),
+        sb.from("channels").select("*").order("created_at", { ascending: true }),
+        sb.from("gift_templates").select("*").order("base_price_stars", { ascending: true }),
+        sb.from("gift_instances").select("*").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
+        sb.from("usernames").select("*").order("price_stars", { ascending: true }),
+        sb.from("trades").select("*").order("created_at", { ascending: false }),
+        sb.from("star_drops").select("*").order("created_at", { ascending: false }),
+      ]);
 
-document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-a]');
-  if (!el || el.disabled || (el.dataset.bg && e.target !== el)) return;
-  actions[el.dataset.a]?.(el.dataset);
-});
+      state.profile = profRes.data;
+      state.profiles = allProfRes.data || [];
+      state.channels = chRes.data || [];
+      state.templates = tplRes.data || [];
+      state.gifts = giftRes.data || [];
+      state.usernames = userRes.data || [];
+      state.trades = tradeRes.data || [];
+      state.drops = dropRes.data || [];
 
-document.addEventListener('input', (e) => {
-  if (e.target.dataset.i === 'search') { S.query = e.target.value; $('#chatlist').innerHTML = chatList(); }
-  if (e.target.dataset.i === 'buyName') $('#name-offer').innerHTML = nameOffer();
-});
+      if (!state.activeChannelId && state.channels.length) state.activeChannelId = state.channels[0].id;
+      if (!state.craftTargetId && state.templates.length) state.craftTargetId = state.templates[0].id;
+      if (!state.adminTargetId && state.profiles.length) state.adminTargetId = state.profiles[0].id;
+      if (state.activeChannelId) await loadMessages(state.activeChannelId);
+      render();
+    }
 
-document.addEventListener('change', async (e) => {
-  const el = e.target, kind = el.dataset.c;
-  if (kind === 'craftTemplate') go({ craftTemplate:el.value });
-  if (kind === 'adminTemplate') go({ adminTemplate:el.value });
-  if (kind === 'jsonFile' && el.files[0]) { $('#ad-json').value = await el.files[0].text(); el.value = ''; }
-  if (kind === 'avatarFile' && el.files[0]) {
-    const file = el.files[0];
-    el.value = '';
-    if (file.size > 2 * 1024 * 1024) return toast('Файл больше 2 МБ');
-    const path = `${S.uid}/${Date.now()}.${file.name.split('.').pop()}`;
-    const up = await db.storage.from('avatars').upload(path, file);
-    if (up.error) return toast(up.error.message);
-    const url = db.storage.from('avatars').getPublicUrl(path).data.publicUrl;
-    const { error } = await db.from('profiles').update({ avatar_url:url }).eq('id', S.uid);
-    if (error) return toast(error.message);
-    await run('set_avatar_gift', { p_gift_id:null }, 'Аватарка обновлена');
-  }
-});
+    async function loadMessages(channelId) {
+      const { data } = await sb
+        .from("messages")
+        .select("*")
+        .eq("channel_id", channelId)
+        .order("created_at", { ascending: true })
+        .limit(120);
+      state.messages = data || [];
+    }
 
-document.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const kind = e.target.dataset.f;
-  if (kind === 'auth') {
-    const email = val('a-email'), password = val('a-pass'), signup = S.signup;
-    const { data, error } = signup
-      ? await db.auth.signUp({ email, password, options:{ data:{ display_name:val('a-name') } } })
-      : await db.auth.signInWithPassword({ email, password });
-    if (error) toast(error.message);
-    else if (signup && !data.session) toast('Подтвердите email по ссылке из письма');
-  }
-  if (kind === 'send') {
-    const c = S.chat, input = document.getElementById('msg-' + c.id), body = input.value.trim();
-    if (!body) return;
-    input.value = '';
-    const target = c.type === 'channel' ? { channel_id:c.id } : { recipient_id:c.id };
-    const { error } = await db.from('messages').insert({ ...target, sender_id:S.uid, body });
-    if (error) {
-      toast(error.message);
-      const current = document.getElementById('msg-' + c.id);
-      if (current) current.value = body;
-    } else await load();
-  }
-  if (kind === 'channel') {
-    const { error } = await db.from('channels').insert({ title:val('ch-title').trim(), slug:val('ch-slug').toLowerCase(), description:val('ch-desc'), owner_id:S.uid });
-    if (error) return toast(error.message);
-    S.newChannel = false;
-    await load();
-  }
-  if (kind === 'profile') {
-    const { error } = await db.from('profiles').update({ display_name:val('ed-name').trim(), bio:val('ed-bio') }).eq('id', S.uid);
-    if (error) return toast(error.message);
-    S.editing = false;
-    await load();
-  }
-});
+    function bindRealtime() {
+      if (window.__rtBound) return;
+      window.__rtBound = true;
+      sb.channel("tg-nft-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, async (payload) => {
+          if (payload.new?.channel_id === state.activeChannelId) {
+            await loadMessages(state.activeChannelId);
+            render();
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "trades" }, () => loadAll())
+        .on("postgres_changes", { event: "*", schema: "public", table: "star_drops" }, () => loadAll())
+        .subscribe();
+    }
 
-setInterval(() => { if (S.ready && me() && $('#bonus')) $('#bonus').outerHTML = bonusButton(); }, 30000);
+    function renderAvatar(profile, sizeClass = "h-10 w-10 text-sm") {
+      if (profile?.avatar_gift_id) {
+        const g = getGift(profile.avatar_gift_id);
+        if (g) {
+          const tpl = getTemplate(g.template_id);
+          return `<div style="background:${giftBg(g.backdrop_colors)}" class="${sizeClass} flex shrink-0 items-center justify-center rounded-full ring-1 ring-white/20">${esc(tpl.emoji || "🎁")}</div>`;
+        }
+      }
+      if (profile?.avatar_url) {
+        return `<img src="${esc(profile.avatar_url)}" class="${sizeClass} shrink-0 rounded-full object-cover ring-1 ring-white/15" />`;
+      }
+      return `<div class="${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-[#2b5278] font-bold">${esc((profile?.display_name || "C").slice(0, 1).toUpperCase())}</div>`;
+    }
 
-render();
-if (db) {
-  // setTimeout нужен, чтобы не вызывать Supabase внутри auth-колбэка (иначе возможна взаимоблокировка).
-  db.auth.onAuthStateChange((_event, session) => setTimeout(() => setSession(session), 0));
-}
-</script>
+    function renderGiftTile(g, selectable = false, selected = false) {
+      const tpl = getTemplate(g.template_id);
+      const lottieUrl = getGiftLottieUrl(g);
+      return `
+        <button
+          onclick="${selectable ? `toggleCraftGift('${g.id}')` : `openGiftModal('${g.id}')`}"
+          style="background: ${giftBg(g.backdrop_colors)}"
+          class="gift-tile relative aspect-square overflow-hidden rounded-2xl p-2 text-left transition duration-150 hover:brightness-105 active:scale-95 ${selected ? "ring-2 ring-amber-400" : "ring-1 ring-white/10"}"
+        >
+          <div class="pattern-layer pointer-events-none absolute inset-0 opacity-50"></div>
+          <div class="gift-glow"></div>
+          <span class="gift-ribbon z-20">#${g.mint_number}</span>
+          ${g.is_pinned ? `<span class="absolute left-1.5 top-1.5 z-20 rounded-full bg-black/35 px-1.5 py-0.5 text-[9px]">📌</span>` : ""}
+          <div class="relative z-10 flex h-full flex-col items-center justify-center text-center">
+            <div data-lottie-url="${esc(lottieUrl)}" data-autoplay="false" class="h-14 w-14"></div>
+            <div class="lottie-fallback text-3xl">${esc(tpl.emoji || "🎁")}</div>
+            <div class="mt-0.5 line-clamp-1 text-[10px] font-semibold">${esc(g.model_name)}</div>
+          </div>
+          <span class="absolute bottom-1.5 left-1.5 z-20 rounded-md px-1.5 py-0.5 text-[9px] font-bold ${Number(g.model_rarity) <= 1.5 ? "bg-amber-400 text-black" : "bg-black/35 text-white/90"}">${g.model_rarity}%</span>
+        </button>
+      `;
+    }
+
+    function renderChatView() {
+      const ch = state.channels.find((c) => c.id === state.activeChannelId);
+      const canPost = ch && (!ch.is_channel || ch.owner_id === state.user?.id);
+      const myGifts = state.gifts.filter((g) => g.owner_id === state.user?.id);
+
+      const msgsHtml = state.messages.map((m) => {
+        const sender = getProfile(m.sender_id);
+        const badgeGift = sender.equipped_gift_id ? getGift(sender.equipped_gift_id) : null;
+        const badgeEmoji = badgeGift ? (getTemplate(badgeGift.template_id).emoji || "🎁") : "";
+        const gift = m.attached_gift_id ? getGift(m.attached_gift_id) : null;
+        const drop = m.star_drop_id ? state.drops.find((d) => d.id === m.star_drop_id) : null;
+        const mine = m.sender_id === state.user?.id;
+        return `
+          <div class="flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}">
+            ${!mine ? renderAvatar(sender, "h-8 w-8 text-xs") : ""}
+            <div class="max-w-md rounded-2xl px-3.5 py-2.5 text-sm ${mine ? "bg-[#2b5278]" : "tg-panel"}">
+              <div class="mb-1 flex items-center gap-1 text-xs font-semibold text-[#7ab3eb]">
+                <span>${esc(sender.display_name)}</span>
+                ${badgeEmoji ? `<span>${badgeEmoji}</span>` : ""}
+                <span class="font-normal text-[#7f91a4]">${esc(sender.username || "")}</span>
+              </div>
+              ${m.text ? `<div class="whitespace-pre-wrap">${esc(m.text)}</div>` : ""}
+              ${gift ? `<div class="mt-2 w-36">${renderGiftTile(gift)}</div>` : ""}
+              ${drop ? `
+                <div class="mt-2 rounded-xl bg-black/25 p-2.5">
+                  <div class="text-xs font-semibold text-amber-300">Чек на ${drop.amount} ★</div>
+                  ${drop.claimed_by
+                    ? `<div class="mt-1 text-[11px] text-[#7f91a4]">Забрал: ${esc(getProfile(drop.claimed_by).display_name)}</div>`
+                    : `<button onclick="claimDrop('${drop.id}')" class="mt-2 rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-black">Забрать ${drop.amount} ★</button>`}
+                </div>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="flex h-full flex-col">
+          <div class="tg-panel tg-border flex items-center justify-between border-b px-4 py-3">
+            <div>
+              <div class="font-semibold">${esc(ch ? ch.title : "Выберите чат")}</div>
+              <div class="text-xs text-[#7f91a4]">${esc(ch?.username || "")}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="createChannelPrompt()" class="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs hover:bg-white/15">+ Канал</button>
+              ${state.profile?.is_admin ? `<button onclick="toggleAdmin()" class="rounded-lg bg-amber-400/20 px-2.5 py-1.5 text-xs font-semibold text-amber-300">Админ</button>` : ""}
+            </div>
+          </div>
+          <div class="flex-1 space-y-2.5 overflow-y-auto p-4">${msgsHtml || `<div class="pt-10 text-center text-sm text-[#7f91a4]">Сообщений пока нет</div>`}</div>
+          ${canPost ? `
+            <div class="tg-panel tg-border flex items-center gap-2 border-t p-3">
+              ${myGifts.length ? `<select id="attach-gift-id" class="max-w-[140px] rounded-xl bg-[#0e1621] px-2 py-2 text-xs outline-none"><option value="">Без подарка</option>${myGifts.map((g) => `<option value="${g.id}">#${g.mint_number} ${esc(g.model_name)}</option>`).join("")}</select>` : ""}
+              <input id="msg-input" type="text" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')sendMessage()" class="flex-1 rounded-xl bg-[#0e1621] px-3.5 py-2 text-sm outline-none" />
+              <button onclick="sendMessage()" class="tg-btn rounded-xl px-4 py-2 text-sm font-medium">Отправить</button>
+            </div>
+          ` : `<div class="tg-panel tg-border border-t py-3 text-center text-xs text-[#7f91a4]">В этом канале писать может только владелец</div>`}
+        </div>
+      `;
+    }
+
+    function renderMarketView() {
+      const freeHandles = state.usernames.filter((u) => !u.owner_id);
+      return `
+        <div class="h-full overflow-y-auto p-6">
+          <div class="mx-auto max-w-3xl space-y-6">
+            <div>
+              <h2 class="text-xl font-semibold">Маркет подарков</h2>
+              <p class="text-xs text-[#7f91a4]">Мгновенный минт с Lottie-анимацией, моделью, фоном и узором. За редкую модель (≤ 1.5%) кэшбэк 700 ★.</p>
+              <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                ${state.templates.map((t) => {
+                  const previewUrl = (t.lottie_url && t.lottie_url.endsWith(".json"))
+                    ? t.lottie_url
+                    : `https://fragment.com{(t.slug || "").replace(/-/g, "")}-1.lottie.json`;
+                  return `
+                    <div class="tg-panel flex flex-col justify-between rounded-2xl p-4 ring-1 ring-white/10">
+                      <div class="text-center">
+                        <div data-lottie-url="${esc(previewUrl)}" data-autoplay="true" class="mx-auto h-20 w-20"></div>
+                        <div class="lottie-fallback text-4xl">${esc(t.emoji || "🎁")}</div>
+                        <div class="mt-2 text-sm font-semibold">${esc(t.title)}</div>
+                        <div class="text-[11px] text-[#7f91a4]">${(t.models_json || []).length} моделей • ${(t.backdrops_json || []).length} фонов</div>
+                      </div>
+                      <button onclick="buyGift('${t.id}')" class="tg-btn mt-3 w-full rounded-xl py-2 text-xs font-semibold">Купить за ${t.base_price_stars} ★</button>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+            <div>
+              <h3 class="mb-2 text-base font-semibold">Коллекционные @username</h3>
+              <div class="grid gap-2 sm:grid-cols-2">
+                ${freeHandles.map((u) => `
+                  <div class="tg-panel flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm ring-1 ring-white/10">
+                    <span class="font-medium">${esc(u.handle)}</span>
+                    <button onclick="buyUsername('${u.id}')" class="tg-btn rounded-lg px-3 py-1 text-xs font-semibold">${u.price_stars} ★</button>
+                  </div>
+                `).join("") || `<div class="text-xs text-[#7f91a4]">Свободные @username уже разобраны</div>`}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCraftView() {
+      const myGifts = state.gifts.filter((g) => g.owner_id === state.user?.id);
+      return `
+        <div class="h-full overflow-y-auto p-6">
+          <div class="mx-auto max-w-2xl space-y-5">
+            <div>
+              <h2 class="text-xl font-semibold">Крафт NFT (3 → 1)</h2>
+              <p class="text-xs text-[#7f91a4]">Выбери 3 подарка для сжигания. Комиссия: 250 ★. Кэшбэк за редкую модель (≤ 1.5%): 700 ★.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="craft-target" onchange="state.craftTargetId=this.value" class="rounded-xl bg-[#17212b] px-3 py-2 text-sm ring-1 ring-white/10">
+                ${state.templates.map((t) => `<option value="${t.id}" ${t.id === state.craftTargetId ? "selected" : ""}>${esc(t.title)}</option>`).join("")}
+              </select>
+              <button onclick="runCraft()" class="tg-btn rounded-xl px-4 py-2 text-sm font-semibold">Скрафтить (${state.craftBurnIds.length}/3)</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+              ${myGifts.map((g) => renderGiftTile(g, true, state.craftBurnIds.includes(g.id))).join("") || `<div class="col-span-3 text-sm text-[#7f91a4]">Купи 3 подарка в разделе «Маркет», чтобы скрафтить редкий</div>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfileView() {
+      const p = state.profile;
+      const myGifts = state.gifts.filter((g) => g.owner_id === state.user?.id);
+      const myHandles = state.usernames.filter((u) => u.owner_id === state.user?.id);
+      const equipped = p?.equipped_gift_id ? getGift(p.equipped_gift_id) : null;
+      const equippedEmoji = equipped ? (getTemplate(equipped.template_id).emoji || "🎁") : "";
+      const others = state.profiles.filter((x) => x.id !== state.user?.id);
+
+      return `
+        <div class="h-full overflow-y-auto p-6">
+          <div class="mx-auto max-w-2xl space-y-5">
+            <div style="background: ${equipped ? giftBg(equipped.backdrop_colors) : "#17212b"}" class="relative overflow-hidden rounded-2xl p-6 ring-1 ring-white/10">
+              <div class="pattern-layer pointer-events-none absolute inset-0 opacity-40"></div>
+              <div class="relative z-10 flex items-center gap-4">
+                ${renderAvatar(p, "h-16 w-16 text-xl")}
+                <div>
+                  <div class="text-xl font-bold">${esc(p?.display_name || "Collector")} ${equippedEmoji}</div>
+                  <div class="text-xs text-white/85">${esc(p?.username || "Без @username")} • ${esc(p?.phone_number || "Без номера")}</div>
+                  <div class="mt-1 text-xs font-semibold text-amber-300">${p?.balance_stars ?? 0} ★ • ${p?.balance_ton ?? 0} TON</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tg-panel space-y-3 rounded-2xl p-4 ring-1 ring-white/10">
+              <div class="text-sm font-semibold">Анонимный номер (+888 или любой другой)</div>
+              <p class="text-xs text-[#7f91a4]">+888 стоит 2 500 ★ или 10 TON. Любой другой (+1, +44 и т.д.) — 900 ★ или 3.5 TON.</p>
+              <input id="custom-phone" value="${esc(p?.phone_number || "+888 ")}" placeholder="+888 1234 5678 или +1 555 0199" class="w-full rounded-xl bg-[#0e1621] px-3.5 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-[#5288c1]" />
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="buyNumber('stars')" class="tg-btn rounded-xl py-2 text-xs font-semibold">Купить за Stars ★</button>
+                <button onclick="buyNumber('ton')" class="rounded-xl bg-sky-500 py-2 text-xs font-bold text-black hover:bg-sky-400">Купить за TON</button>
+              </div>
+            </div>
+
+            <div class="tg-panel space-y-3 rounded-2xl p-4 ring-1 ring-white/10">
+              <div class="text-sm font-semibold">Профиль, аватарка и @username</div>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <input id="prof-name" value="${esc(p?.display_name || "")}" placeholder="Имя" class="rounded-xl bg-[#0e1621] px-3 py-2 text-sm outline-none" />
+                <select id="prof-handle" class="rounded-xl bg-[#0e1621] px-3 py-2 text-sm outline-none">
+                  <option value="">Без @username</option>
+                  ${myHandles.map((u) => `<option value="${esc(u.handle)}" ${p?.username === u.handle ? "selected" : ""}>${esc(u.handle)}</option>`).join("")}
+                </select>
+              </div>
+              <input id="prof-bio" value="${esc(p?.bio || "")}" placeholder="О себе (bio)" class="w-full rounded-xl bg-[#0e1621] px-3 py-2 text-sm outline-none" />
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="saveProfile()" class="tg-btn rounded-xl px-4 py-2 text-xs font-semibold">Сохранить</button>
+                <label class="cursor-pointer rounded-xl bg-white/10 px-3 py-2 text-xs hover:bg-white/15">
+                  Загрузить фото авы
+                  <input type="file" accept="image/*" class="hidden" onchange="uploadAvatar(this.files[0])" />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <div class="mb-2 text-sm font-semibold">Мои подарки (${myGifts.length})</div>
+              <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                ${myGifts.map((g) => renderGiftTile(g)).join("") || `<div class="col-span-3 text-sm text-[#7f91a4]">Пока пусто — загляни в «Маркет»</div>`}
+              </div>
+            </div>
+
+            <div class="tg-panel space-y-2 rounded-2xl p-4 ring-1 ring-white/10">
+              <div class="text-sm font-semibold">Игроки и трейды</div>
+              ${others.map((u) => `
+                <div class="flex items-center justify-between rounded-xl bg-[#0e1621] px-3 py-2 text-sm">
+                  <span>${esc(u.display_name)} <span class="text-xs text-[#7f91a4]">${esc(u.username || "")} ${esc(u.phone_number || "")}</span></span>
+                  <button onclick="openTradeModal('${u.id}')" class="tg-btn rounded-lg px-3 py-1 text-xs">Трейд</button>
+                </div>
+              `).join("") || `<div class="text-xs text-[#7f91a4]">Открой ссылку во втором окне (инкогнито), чтобы сразу появился второй игрок</div>`}
+            </div>
+
+            ${state.trades.length ? `
+              <div class="tg-panel space-y-2 rounded-2xl p-4 ring-1 ring-white/10">
+                <div class="text-sm font-semibold">Трейды</div>
+                ${state.trades.map((t) => {
+                  const fromP = getProfile(t.from_user_id);
+                  const toP = getProfile(t.to_user_id);
+                  const canAccept = t.status === "pending" && t.to_user_id === state.user.id;
+                  return `
+                    <div class="flex items-center justify-between rounded-xl bg-[#0e1621] px-3 py-2 text-xs">
+                      <div><b>${esc(fromP.display_name)}</b> → <b>${esc(toP.display_name)}</b> <span class="ml-1 text-[#7f91a4]">(${t.status}) • ${t.offered_stars}★ ↔ ${t.requested_stars}★</span></div>
+                      ${canAccept ? `<button onclick="acceptTrade('${t.id}')" class="rounded-lg bg-emerald-500 px-2.5 py-1 font-semibold text-black">Принять</button>` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModals() {
+      let html = "";
+
+      if (state.profile && !state.profile.username) {
+        html += `
+          <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md">
+            <div class="tg-modal-card w-full max-w-sm space-y-3 rounded-2xl p-5 shadow-2xl">
+              <div class="text-lg font-bold">Выбери свой @username</div>
+              <p class="text-xs text-[#7f91a4]">Регистрация не нужна — ты уже в меню Telegram. Номер +888 или +1 потом можно взять в профиле за Stars или TON.</p>
+              <input id="start-username" type="text" placeholder="@nickname" onkeydown="if(event.key==='Enter')claimStartUsername()" class="w-full rounded-xl bg-[#0e1621] px-3.5 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-[#5288c1]" />
+              <button onclick="claimStartUsername()" class="tg-btn w-full rounded-xl py-2.5 text-sm font-semibold">Войти в Telegram</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.selectedGift) {
+        const g = getGift(state.selectedGift);
+        if (g) {
+          const tpl = getTemplate(g.template_id);
+          html += `
+            <div onclick="state.selectedGift=null;render()" class="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md">
+              <div onclick="event.stopPropagation()" class="tg-modal-card w-full max-w-xs overflow-hidden rounded-2xl shadow-2xl">
+                <div style="background: ${giftBg(g.backdrop_colors)}" class="relative overflow-hidden p-6 text-center">
+                  <div class="pattern-layer pointer-events-none absolute inset-0 opacity-45"></div>
+                  <div class="gift-glow"></div>
+                  <span class="gift-ribbon z-20">#${g.mint_number}</span>
+                  <div data-lottie-url="${esc(getGiftLottieUrl(g))}" data-autoplay="true" class="relative z-10 mx-auto h-40 w-40"></div>
+                  <div class="lottie-fallback relative z-10 my-4 text-6xl">${esc(tpl.emoji || "🎁")}</div>
+                  <div class="relative z-10 mt-1 text-lg font-bold">${esc(tpl.title)}</div>
+                </div>
+                <div class="space-y-2 p-4 text-xs">
+                  <div class="flex justify-between border-b tg-border pb-1.5"><span class="text-[#7f91a4]">Модель</span><span>${esc(g.model_name)} (${g.model_rarity}%)</span></div>
+                  <div class="flex justify-between border-b tg-border pb-1.5"><span class="text-[#7f91a4]">Фон</span><span>${esc(g.backdrop_name)}</span></div>
+                  <div class="flex justify-between pb-1"><span class="text-[#7f91a4]">Узор</span><span>${esc(g.pattern_name)}</span></div>
+                  ${g.owner_id === state.user.id ? `
+                    <button onclick="equipGift('${g.id}')" class="tg-btn mt-2 w-full rounded-xl py-2 text-xs font-semibold">Надеть в шапку профиля</button>
+                    <button onclick="setGiftAvatar('${g.id}')" class="w-full rounded-xl bg-white/10 py-2 text-xs hover:bg-white/15">На аватарку</button>
+                    <button onclick="togglePinGift('${g.id}', ${!g.is_pinned})" class="w-full rounded-xl bg-white/10 py-2 text-xs hover:bg-white/15">${g.is_pinned ? "Открепить" : "Закрепить"}</button>
+                  ` : ""}
+                  <button onclick="state.selectedGift=null;render()" class="w-full rounded-xl bg-white/10 py-2 text-xs">Закрыть</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      if (state.tradePeerId) {
+        const peer = getProfile(state.tradePeerId);
+        const myGifts = state.gifts.filter((g) => g.owner_id === state.user.id);
+        const peerGifts = state.gifts.filter((g) => g.owner_id === state.tradePeerId);
+        html += `
+          <div onclick="state.tradePeerId=null;render()" class="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md">
+            <div onclick="event.stopPropagation()" class="tg-modal-card w-full max-w-md space-y-3 rounded-2xl p-4 shadow-2xl">
+              <div class="text-sm font-semibold">Трейд с ${esc(peer.display_name)}</div>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="space-y-2">
+                  <div class="text-[#7f91a4]">Отдаю</div>
+                  <select id="tr-offer-gift" class="w-full rounded-lg bg-[#0e1621] p-2"><option value="">Без подарка</option>${myGifts.map((g) => `<option value="${g.id}">#${g.mint_number} ${esc(g.model_name)}</option>`).join("")}</select>
+                  <input id="tr-offer-stars" type="number" value="0" min="0" placeholder="Stars" class="w-full rounded-lg bg-[#0e1621] p-2" />
+                </div>
+                <div class="space-y-2">
+                  <div class="text-[#7f91a4]">Прошу</div>
+                  <select id="tr-req-gift" class="w-full rounded-lg bg-[#0e1621] p-2"><option value="">Без подарка</option>${peerGifts.map((g) => `<option value="${g.id}">#${g.mint_number} ${esc(g.model_name)}</option>`).join("")}</select>
+                  <input id="tr-req-stars" type="number" value="0" min="0" placeholder="Stars" class="w-full rounded-lg bg-[#0e1621] p-2" />
+                </div>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button onclick="state.tradePeerId=null;render()" class="rounded-xl bg-white/10 px-3 py-1.5 text-xs">Отмена</button>
+                <button onclick="submitTrade()" class="tg-btn rounded-xl px-4 py-1.5 text-xs font-semibold">Отправить</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.adminOpen && state.profile?.is_admin) {
+        html += `
+          <div onclick="state.adminOpen=false;render()" class="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md">
+            <div onclick="event.stopPropagation()" class="tg-modal-card w-full max-w-md space-y-3 rounded-2xl p-4 shadow-2xl">
+              <div class="flex items-center justify-between">
+                <div class="text-sm font-semibold text-amber-300">Админ-выдача</div>
+                <button onclick="state.adminOpen=false;render()" class="text-xs text-[#7f91a4]">Закрыть</button>
+              </div>
+              <select id="adm-target" onchange="state.adminTargetId=this.value" class="w-full rounded-xl bg-[#0e1621] px-3 py-2 text-xs">
+                ${state.profiles.map((u) => `<option value="${u.id}" ${u.id === state.adminTargetId ? "selected" : ""}>${esc(u.display_name)} (${u.balance_stars}★ / ${u.balance_ton} TON)</option>`).join("")}
+              </select>
+              <div class="flex gap-2">
+                <input id="adm-stars" type="number" value="1500" class="flex-1 rounded-xl bg-[#0e1621] px-3 py-2 text-xs" />
+                <button onclick="adminGrantStars()" class="tg-btn rounded-xl px-3 py-2 text-xs font-semibold">Выдать ★</button>
+              </div>
+              <div class="flex gap-2">
+                <input id="adm-ton" type="number" value="10" step="0.5" class="flex-1 rounded-xl bg-[#0e1621] px-3 py-2 text-xs" />
+                <button onclick="adminGrantTon()" class="rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-black">Выдать TON</button>
+              </div>
+              <div class="flex gap-2">
+                <select id="adm-tpl" class="flex-1 rounded-xl bg-[#0e1621] px-3 py-2 text-xs">${state.templates.map((t) => `<option value="${t.id}">${esc(t.title)}</option>`).join("")}</select>
+                <button onclick="adminGrantGift()" class="tg-btn rounded-xl px-3 py-2 text-xs font-semibold">Выдать NFT</button>
+              </div>
+              <div class="flex gap-2">
+                <input id="adm-handle" type="text" placeholder="@rare" class="flex-1 rounded-xl bg-[#0e1621] px-3 py-2 text-xs" />
+                <button onclick="adminGrantHandle()" class="tg-btn rounded-xl px-3 py-2 text-xs font-semibold">Выдать ник</button>
+              </div>
+              <button onclick="adminCreateDrop()" class="w-full rounded-xl bg-amber-400 py-2 text-xs font-bold text-black">Кинуть чек на 500 ★ в @drops</button>
+            </div>
+          </div>
+        `;
+      }
+      return html;
+    }
+
+    function render() {
+      const root = $("root");
+      const mainHtml =
+        state.tab === "market" ? renderMarketView() :
+        state.tab === "craft" ? renderCraftView() :
+        state.tab === "profile" ? renderProfileView() :
+        renderChatView();
+
+      const filteredChannels = state.channels.filter((c) => {
+        const q = state.search.trim().toLowerCase();
+        if (!q) return true;
+        return (c.title || "").toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q);
+      });
+
+      root.innerHTML = `
+        <div class="flex h-full">
+          <aside class="tg-panel tg-border flex w-72 shrink-0 flex-col border-r">
+            <div class="tg-border space-y-2 border-b p-3">
+              <div class="flex items-center justify-between">
+                <span class="truncate text-sm font-semibold">${esc(state.profile?.username || state.profile?.display_name || "Telegram")}</span>
+                <span class="shrink-0 rounded-full bg-[#2b5278] px-2 py-0.5 text-[11px] font-semibold">${state.profile?.balance_stars ?? 0} ★</span>
+              </div>
+              <input value="${esc(state.search)}" oninput="state.search=this.value;render()" placeholder="Поиск..." class="w-full rounded-xl bg-[#0e1621] px-3 py-1.5 text-xs outline-none" />
+              <button onclick="claimDaily()" class="w-full rounded-xl bg-amber-400/90 py-1.5 text-xs font-bold text-black hover:bg-amber-400">Бонус дня (250–850 ★)</button>
+              <div class="grid grid-cols-4 gap-1 pt-0.5 text-[11px]">
+                <button onclick="state.tab='chats';render()" class="rounded-lg py-1.5 ${state.tab === "chats" ? "bg-[#2b5278]" : "bg-white/5"}">Чаты</button>
+                <button onclick="state.tab='market';render()" class="rounded-lg py-1.5 ${state.tab === "market" ? "bg-[#2b5278]" : "bg-white/5"}">Маркет</button>
+                <button onclick="state.tab='craft';render()" class="rounded-lg py-1.5 ${state.tab === "craft" ? "bg-[#2b5278]" : "bg-white/5"}">Крафт</button>
+                <button onclick="state.tab='profile';render()" class="rounded-lg py-1.5 ${state.tab === "profile" ? "bg-[#2b5278]" : "bg-white/5"}">Профиль</button>
+              </div>
+            </div>
+            <div class="flex-1 space-y-1 overflow-y-auto p-2">
+              ${filteredChannels.map((c) => `
+                <button onclick="selectChannel('${c.id}')" class="w-full rounded-xl px-3 py-2.5 text-left transition ${state.activeChannelId === c.id && state.tab === "chats" ? "bg-[#2b5278]" : "hover:bg-white/5"}">
+                  <div class="text-sm font-medium">${esc(c.title)}</div>
+                  <div class="text-xs text-[#7f91a4]">${esc(c.username || "")}</div>
+                </button>
+              `).join("")}
+            </div>
+          </aside>
+          <main class="flex-1 overflow-hidden">${mainHtml}</main>
+        </div>
+        ${renderModals()}
+      `;
+      mountLottiePlayers();
+    }
+
+    async function claimStartUsername() {
+      const { data, error } = await sb.rpc("claim_initial_username", { p_handle: $("start-username")?.value || "" });
+      if (error) return showToast(error.message);
+      playChime();
+      showToast("Добро пожаловать, " + data);
+      await loadAll();
+    }
+
+    async function buyNumber(currency) {
+      const { data, error } = await sb.rpc("buy_phone_number", { p_phone: $("custom-phone")?.value || "", p_currency: currency });
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti(["#38bdf8", "#ffd54f", "#ffffff"]);
+      showToast("Номер активирован: " + data);
+      await loadAll();
+    }
+
+    async function buyGift(templateId) {
+      const { data, error } = await sb.rpc("buy_gift", { p_template_id: templateId });
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti();
+      await loadAll();
+      state.selectedGift = data;
+      render();
+    }
+
+    async function buyUsername(id) {
+      const { data, error } = await sb.rpc("buy_username", { p_username_id: id });
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti();
+      showToast("Куплен " + data);
+      await loadAll();
+    }
+
+    async function selectChannel(id) {
+      state.activeChannelId = id;
+      state.tab = "chats";
+      await loadMessages(id);
+      render();
+    }
+
+    async function sendMessage() {
+      const input = $("msg-input");
+      const text = input?.value.trim() || "";
+      const giftId = $("attach-gift-id")?.value || null;
+      if (!text && !giftId) return;
+      const { error } = await sb.from("messages").insert({
+        channel_id: state.activeChannelId,
+        sender_id: state.user.id,
+        text,
+        attached_gift_id: giftId,
+      });
+      if (error) return showToast(error.message);
+      input.value = "";
+      await loadMessages(state.activeChannelId);
+      render();
+    }
+
+    async function createChannelPrompt() {
+      const title = prompt("Название канала:");
+      if (!title) return;
+      const handle = prompt("Юзернейм канала (например @myclub):") || "";
+      const clean = handle ? "@" + handle.replace(/^@+/, "").toLowerCase() : null;
+      const { error } = await sb.from("channels").insert({ title: title.trim(), username: clean, owner_id: state.user.id, is_channel: true });
+      if (error) return showToast(error.message);
+      await loadAll();
+    }
+
+    async function claimDaily() {
+      const { data, error } = await sb.rpc("claim_daily_stars");
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti();
+      showToast(`Получено +${data} ★`);
+      await loadAll();
+    }
+
+    async function claimDrop(dropId) {
+      const { data, error } = await sb.rpc("claim_star_drop", { p_drop_id: dropId });
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti();
+      showToast(`Чек забран: +${data} ★`);
+      await loadAll();
+    }
+
+    function openGiftModal(id) {
+      state.selectedGift = id;
+      render();
+    }
+
+    async function equipGift(id) {
+      const g = getGift(id);
+      const { error } = await sb.from("profiles").update({ equipped_gift_id: id, profile_backdrop: g?.backdrop_colors || null }).eq("id", state.user.id);
+      if (error) return showToast(error.message);
+      state.selectedGift = null;
+      showToast("Подарок надет в шапку профиля");
+      await loadAll();
+    }
+
+    async function setGiftAvatar(id) {
+      const { error } = await sb.from("profiles").update({ avatar_gift_id: id }).eq("id", state.user.id);
+      if (error) return showToast(error.message);
+      state.selectedGift = null;
+      showToast("Подарок поставлен на аватарку");
+      await loadAll();
+    }
+
+    async function togglePinGift(id, pinned) {
+      const { error } = await sb.from("gift_instances").update({ is_pinned: pinned }).eq("id", id);
+      if (error) return showToast(error.message);
+      await loadAll();
+    }
+
+    async function uploadAvatar(file) {
+      if (!file || !state.user) return;
+      const path = `${state.user.id}/${Date.now()}-${file.name}`;
+      const { error: upErr } = await sb.storage.from("avatars").upload(path, file, { upsert: true });
+      if (upErr) return showToast(upErr.message);
+      const { data } = sb.storage.from("avatars").getPublicUrl(path);
+      const { error } = await sb.from("profiles").update({ avatar_url: data.publicUrl, avatar_gift_id: null }).eq("id", state.user.id);
+      if (error) return showToast(error.message);
+      showToast("Аватарка обновлена");
+      await loadAll();
+    }
+
+    function toggleCraftGift(id) {
+      if (state.craftBurnIds.includes(id)) state.craftBurnIds = state.craftBurnIds.filter((x) => x !== id);
+      else if (state.craftBurnIds.length < 3) state.craftBurnIds = [...state.craftBurnIds, id];
+      render();
+    }
+
+    async function runCraft() {
+      if (state.craftBurnIds.length !== 3) return showToast("Выбери ровно 3 подарка");
+      const { data, error } = await sb.rpc("craft_gift", { p_burn_ids: state.craftBurnIds, p_target_template_id: state.craftTargetId });
+      if (error) return showToast(error.message);
+      state.craftBurnIds = [];
+      playChime();
+      fireConfetti();
+      showToast("Крафт завершён!");
+      await loadAll();
+      state.selectedGift = data;
+      render();
+    }
+
+    async function saveProfile() {
+      const { error } = await sb.from("profiles").update({
+        display_name: $("prof-name").value.trim() || "Collector",
+        username: $("prof-handle").value || null,
+        bio: $("prof-bio").value.trim(),
+      }).eq("id", state.user.id);
+      if (error) return showToast(error.message);
+      showToast("Профиль сохранён");
+      await loadAll();
+    }
+
+    function openTradeModal(peerId) {
+      state.tradePeerId = peerId;
+      render();
+    }
+
+    async function submitTrade() {
+      const og = $("tr-offer-gift").value;
+      const rg = $("tr-req-gift").value;
+      const { error } = await sb.from("trades").insert({
+        from_user_id: state.user.id,
+        to_user_id: state.tradePeerId,
+        offered_gift_ids: og ? [og] : [],
+        requested_gift_ids: rg ? [rg] : [],
+        offered_stars: Number($("tr-offer-stars").value || 0),
+        requested_stars: Number($("tr-req-stars").value || 0),
+        status: "pending",
+      });
+      if (error) return showToast(error.message);
+      state.tradePeerId = null;
+      showToast("Трейд отправлен");
+      await loadAll();
+    }
+
+    async function acceptTrade(id) {
+      const { error } = await sb.rpc("accept_trade", { p_trade_id: id });
+      if (error) return showToast(error.message);
+      playChime();
+      fireConfetti();
+      showToast("Трейд принят!");
+      await loadAll();
+    }
+
+    function toggleAdmin() {
+      state.adminOpen = !state.adminOpen;
+      render();
+    }
+
+    async function adminGrantStars() {
+      const { error } = await sb.rpc("admin_grant_stars", {
+        p_target_user_id: state.adminTargetId,
+        p_amount: Number($("adm-stars").value || 0),
+        p_note: "Выдача от владельца",
+      });
+      if (error) return showToast(error.message);
+      showToast("Stars выданы");
+      await loadAll();
+    }
+
+    async function adminGrantTon() {
+      const { error } = await sb.rpc("admin_grant_ton", {
+        p_target_user_id: state.adminTargetId,
+        p_amount: Number($("adm-ton").value || 0),
+      });
+      if (error) return showToast(error.message);
+      showToast("TON выданы");
+      await loadAll();
+    }
+
+    async function adminGrantGift() {
+      const { error } = await sb.rpc("admin_grant_gift", {
+        p_target_user_id: state.adminTargetId,
+        p_template_id: $("adm-tpl").value,
+      });
+      if (error) return showToast(error.message);
+      fireConfetti();
+      showToast("NFT-подарок выдан");
+      await loadAll();
+    }
+
+    async function adminGrantHandle() {
+      const handle = $("adm-handle").value.trim();
+      if (!handle) return;
+      const { error } = await sb.rpc("admin_grant_username", {
+        p_target_user_id: state.adminTargetId,
+        p_handle: handle,
+        p_is_nft: true,
+      });
+      if (error) return showToast(error.message);
+      showToast("Юзернейм выдан");
+      await loadAll();
+    }
+
+    async function adminCreateDrop() {
+      const { error } = await sb.rpc("admin_create_star_drop", { p_amount: 500 });
+      if (error) return showToast(error.message);
+      showToast("Чек опубликован в @drops");
+      await loadAll();
+    }
+
+    bindRealtime();
+    loadAll();
+  </script>
 </body>
 </html>
